@@ -71,6 +71,7 @@ This is the order the library's U layout expects. If your chain starts on the bo
 
 ## 5. Install
 ```bash
+sudo apt update
 sudo apt install -y git
 git clone https://github.com/Wegenke/pimatrix.git
 cd pimatrix
