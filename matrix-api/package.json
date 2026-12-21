@@ -1,0 +1,19 @@
+{
+  "name": "pimatrix-api",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "REST API and web dashboard for HUB75 RGB LED matrix panels on a Raspberry Pi",
+  "main": "server.js",
+  "author": "Matthew Wegenke",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

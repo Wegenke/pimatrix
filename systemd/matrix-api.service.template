@@ -1,0 +1,27 @@
+# Installed by install.sh as /etc/systemd/system/matrix-api.service
+# (@PROJECT_DIR@ and @NODE@ are filled in by the installer).
+#
+#   sudo systemctl status matrix-api      # is it running?
+#   sudo journalctl -u matrix-api -f      # live logs
+#   sudo systemctl restart matrix-api     # after editing config.json
+
+[Unit]
+Description=LED matrix API, dashboard and display daemon
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+# Root is required for the LED library's precise GPIO timing.
+User=root
+WorkingDirectory=@PROJECT_DIR@/matrix-api
+ExecStart=@NODE@ server.js
+Restart=on-failure
+RestartSec=5
+# SIGTERM goes to node, which shuts the display daemon down cleanly; anything left
+# after the timeout is killed.
+KillMode=mixed
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pimatrix</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h1>pimatrix</h1>
+      <div class="status" id="status">
+        <span class="pill">mode: <b id="st-mode">…</b></span>
+        <span class="pill">pokemon: <b id="st-pokemon">…</b></span>
+        <span class="pill">bright: <b id="st-bright">…</b></span>
+        <span class="pill">speed: <b id="st-speed">…</b>%</span>
+        <span class="pill">flip: <b id="st-flip">…</b></span>
+        <span class="pill">fit: <b id="st-fit">…</b></span>
+        <span class="pill conn"><span class="dot" id="st-dot" title="live connection"></span> connection</span>
+      </div>
+
+      <div class="sys">
+        <span class="chip-label">system</span>
+        <button data-act="/stop" class="ghost">Stop / Blank</button>
+        <button id="sys-reboot" class="warn" hidden>Reboot</button>
+        <button id="sys-shutdown" class="danger" hidden>Shutdown</button>
+        <span class="hint" id="sys-hint" hidden>Shutdown &amp; Reboot confirm first.</span>
+      </div>
+    </aside>
+
+    <main class="grid">
+
+    <!-- BRIGHTNESS / SPEED / FLIP / FIT -->
+    <section class="card">
+      <h2>Knobs</h2>
+
+      <label class="knob">
+        <span>Brightness <b id="bright-val">—</b></span>
+        <div class="slider-row">
+          <button class="step" data-act="/brightness/down">−</button>
+          <input id="bright" type="range" min="1" max="90" step="1" /><!-- max updated from /poll-status -->
+          <button class="step" data-act="/brightness/up">+</button>
+        </div>
+      </label>
+
+      <label class="knob">
+        <span>Speed <b id="speed-val">—</b>%</span>
+        <div class="slider-row">
+          <button class="step" data-act="/speed/down">−</button>
+          <input id="speed" type="range" min="25" max="400" step="25" />
+          <button class="step" data-act="/speed/up">+</button>
+        </div>
+      </label>
+
+      <div class="knob inline">
+        <span>Flip</span>
+        <label class="switch">
+          <input id="flip" type="checkbox" autocomplete="off" />
+          <span class="track"></span>
+        </label>
+      </div>
+
+      <div class="knob inline">
+        <span>Fit</span>
+        <div class="segmented" id="fit-seg">
+          <button data-fit="fill">Fill</button>
+          <button data-fit="fit">Fit</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CUSTOM URL -->
+    <section class="card">
+      <h2>Custom URL</h2>
+      <div class="row">
+        <input id="url-input" type="url" placeholder="https://… image or gif url" />
+        <button id="url-show" class="primary">Show URL</button>
+        <button id="url-preview" class="ghost">Preview</button>
+        <button id="url-caption" class="ghost">Add text</button>
+        <button id="url-clear" class="ghost">Clear</button>
+      </div>
+      <p class="hint">Preview loads it in the browser only (not on the panel). "Add text" sends it to the Message composer as a caption background.</p>
+      <div class="url-preview" id="url-preview-box" hidden></div>
+      <span class="chip-label">recent</span>
+      <p class="hint" style="margin-top:4px">Click to display. ☆ pins to Favorites; ✕ removes.</p>
+      <div class="urlrecents" id="url-recents"><p class="empty">No recent URLs yet.</p></div>
+    </section>
+
+    <!-- FAVORITE URLS -->
+    <section class="card">
+      <h2>Favorites</h2>
+      <p class="hint">Click a thumbnail to display it. ★ unpins it.</p>
+      <div class="urlsaves" id="url-saves"><p class="empty">No favorites yet — ☆ a recent or preview to pin it.</p></div>
+    </section>
+
+    <!-- MEDIA GALLERY -->
+    <section class="card">
+      <h2>Media <small>(media/)</small></h2>
+      <div class="row btns">
+        <button data-act="/local/random">Random</button>
+        <input id="media-interval" class="narrow" type="number" min="1" step="1" value="10" title="seconds" />
+        <span class="unit">sec</span>
+        <button id="media-cycle">Cycle</button>
+        <button id="media-refresh" class="ghost">Refresh</button>
+      </div>
+      <p class="hint">Always rendered with <b>fit</b> (never cropped). Click a thumbnail to show it.</p>
+      <div class="gallery" id="media-gallery"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- GIF PLAYLIST -->
+    <section class="card">
+      <h2>GIF playlist <small>(gifs/)</small></h2>
+      <div class="row btns">
+        <button data-act="/play-gif/random">Random gif</button>
+        <input id="gif-interval" class="narrow" type="number" min="1" step="1" value="10" title="seconds" />
+        <span class="unit">sec</span>
+        <button id="gif-cycle">Cycle gifs</button>
+        <button id="gif-refresh" class="ghost">Refresh</button>
+      </div>
+      <p class="hint">Click a thumbnail to show it, or use Random / Cycle for the whole playlist.</p>
+      <div class="gallery" id="gif-gallery"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- POKEMON -->
+    <section class="card">
+      <h2>Pokémon</h2>
+      <div class="row">
+        <input id="poke-input" type="text" placeholder="pokemon name or id (e.g. pikachu / 25)" />
+      </div>
+      <div class="row btns">
+        <button data-poke="gif">Show GIF</button>
+        <button data-poke="sprite">Show Sprite</button>
+        <button data-act="/poke-gif/random">Random GIF</button>
+        <button data-act="/poke-sprite/random">Random Sprite</button>
+      </div>
+      <hr />
+      <h3 class="sub">Pokémon cycle</h3>
+      <div class="row btns">
+        <input id="poke-cycle-interval" class="narrow" type="number" min="1" step="1" value="10" title="seconds" />
+        <span class="unit">sec</span>
+        <button id="poke-cycle-start">Start</button>
+        <button data-act="/stop-cycle" class="ghost">Stop cycle</button>
+      </div>
+    </section>
+
+    <!-- EXTERNAL POLL — hidden for now; uncomment to restore. The server routes
+         (/start-poll, /stop-poll) still exist; only the UI is removed. If you re-enable
+         this, also uncomment the #poll-start handler in app.js.
+    <section class="card">
+      <h2>External Poll</h2>
+      <div class="row btns">
+        <input id="poll-interval" class="narrow" type="number" min="1" step="1" value="3" title="seconds" />
+        <span class="unit">sec</span>
+        <button id="poll-start">Start</button>
+        <button data-act="/stop-poll" class="ghost">Stop poll</button>
+      </div>
+    </section>
+    -->
+
+    <!-- MESSAGE COMPOSER -->
+    <section class="card wide">
+      <h2>Message</h2>
+
+      <div class="row btns" role="radiogroup" aria-label="message mode">
+        <div class="segmented" id="msg-mode">
+          <button data-mode="static" class="on">Static</button>
+          <button data-mode="scroll">Scroll</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="field grow">
+          <span>Text <small>(use line breaks for multiple lines)</small></span>
+          <textarea id="msg-text" rows="2" placeholder="HELLO&#10;WORLD"></textarea>
+        </label>
+      </div>
+
+      <div class="row wrapfields">
+        <label class="field"><span>Text color</span><input id="msg-color" type="color" value="#ffffff" /></label>
+        <label class="field"><span>Background</span><input id="msg-bg" type="color" value="#000000" /></label>
+        <label class="field"><span>Align</span>
+          <select id="msg-align"><option>center</option><option>left</option><option>right</option></select>
+        </label>
+        <label class="field"><span>V-align</span>
+          <select id="msg-valign"><option>middle</option><option>top</option><option>bottom</option></select>
+        </label>
+        <label class="field"><span>Font size <small>(blank = auto)</small></span><input id="msg-font" class="narrow" type="number" min="6" max="128" /></label>
+      </div>
+
+      <div class="row wrapfields">
+        <label class="field check"><input id="msg-outline-on" type="checkbox" /> <span>Outline</span></label>
+        <label class="field"><span>Outline color</span><input id="msg-outline" type="color" value="#000000" /></label>
+        <label class="field"><span>Outline width</span><input id="msg-outline-w" class="narrow" type="number" min="1" max="10" value="2" /></label>
+        <label class="field check"><input id="msg-wrap" type="checkbox" /> <span>Word-wrap (static)</span></label>
+      </div>
+
+      <fieldset class="row scroll-only wrapfields" disabled>
+        <legend>Scroll options</legend>
+        <label class="field"><span>Direction</span>
+          <select id="msg-direction"><option>left</option><option>right</option><option>up</option><option>down</option></select>
+        </label>
+        <label class="field"><span>Speed <small>(px/frame)</small></span><input id="msg-speed" class="narrow" type="number" min="1" max="20" value="2" /></label>
+        <label class="field"><span>Loops <small>(blank = forever)</small></span><input id="msg-loops" class="narrow" type="number" min="1" /></label>
+        <label class="field check"><input id="msg-cpl" type="checkbox" /> <span>One char per row (vertical)</span></label>
+      </fieldset>
+
+      <div class="row static-only wrapfields">
+        <label class="field"><span>Hold <small>(sec, blank = until next)</small></span><input id="msg-hold" class="narrow" type="number" min="1" /></label>
+      </div>
+
+      <div class="row wrapfields">
+        <label class="field"><span>Over <small>(caption background)</small></span>
+          <select id="msg-over-mode">
+            <option value="none">None</option>
+            <option value="url">URL</option>
+            <option value="local">Local media</option>
+          </select>
+        </label>
+        <label class="field grow over-url" hidden><span>Over URL <small>(scroll ignored when set)</small></span>
+          <input id="msg-over" type="url" placeholder="https://… image or gif url" />
+        </label>
+        <label class="field grow over-local" hidden><span>Local media file</span>
+          <select id="msg-over-local"><option value="">— pick a file —</option></select>
+        </label>
+      </div>
+
+      <div class="row btns">
+        <button id="msg-send" class="primary">Send message</button>
+      </div>
+    </section>
+
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

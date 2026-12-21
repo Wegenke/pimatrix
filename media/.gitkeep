@@ -1,0 +1,5 @@
+# Saved images/gifs shown on demand via the API:
+#   GET  /local            -> list files here
+#   POST /local/<filename> -> display media/<filename>
+# Supported: .gif .png .jpg .jpeg .webp .bmp
+# (gifs/ stays separate — it's the /play-gif/random + /play-gif/gif-cycle playlist.)

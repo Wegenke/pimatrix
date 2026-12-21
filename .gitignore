@@ -1,0 +1,23 @@
+# Local settings (created from config.example.json by install.sh)
+config.json
+
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Logs
+logs/
+*.log
+
+# Saved media stays on the Pi: keep the folder only
+media/*
+!media/.gitkeep
+
+# User GIFs: keep the folder, its README and the generated sample only
+gifs/*
+!gifs/README.md
+!gifs/sample_rainbow.gif
