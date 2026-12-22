@@ -1,6 +1,5 @@
 {
   "layout": "single",
-
   "matrix": {
     "hardware_mapping": "regular",
     "gpio_slowdown": 2,
@@ -11,47 +10,43 @@
     "panel_rows": 64,
     "panel_cols": 64
   },
-
-  "orientation": {
-    "mirror": "",
-    "rotate": 0
+  "single": {
+    "panel": "up"
   },
-
   "quad": {
-    "arrangement": "U",
+    "panels": "TR:up TL:up BL:down BR:down",
     "custom": {
       "chain_length": 4,
       "parallel": 1,
       "pixel_mapper_config": ""
     }
   },
-
+  "orientation": {
+    "rotate": 0,
+    "mirror": ""
+  },
   "limits": {
     "max_download_mb": 15,
     "download_seconds": 30,
     "max_frames": 600,
     "max_source_pixels": 16000000
   },
-
   "paths": {
     "gifs_dir": "gifs",
     "media_dir": "media",
     "font_path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
   },
-
   "api": {
     "host": "0.0.0.0",
     "port": 8000,
     "enable_power_routes": false
   },
-
   "poller": {
     "url": "URL_TO_POLL",
     "json_field": "value",
     "interval_ms": 3000,
     "action": "text"
   },
-
   "startup": {
     "boot_screen": true,
     "qr_seconds": 10,

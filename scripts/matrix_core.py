@@ -95,34 +95,108 @@ def clamp_brightness(value):
 
 
 # === Matrix setup ===
-# How each 2x2 arrangement is wired: (chain_length, parallel, pixel_mapper_config).
-# A single-cable "Z" preset (all panels upright) is on the roadmap; see README.
-QUAD_ARRANGEMENTS = {
-    # One ribbon cable, 4 panels folded into a U. The second row is mounted upside down.
-    "U": (4, 1, "U-mapper"),
-}
+# How the panels are wired is described panel by panel, in wiring order (panel 1 is the one
+# the Pi plugs into), as "<corner>:<arrow>". The arrow is the direction the arrow on that
+# panel points in `panel_check.py --chain`, i.e. where the panel's own top edge is. From that
+# we build the LED library's "Remap" mapper, which places each panel individually, so any
+# 2x2 wiring works (U, Z, sideways...). Corners are as seen from the FRONT (LED side).
+CORNERS = {"TL": (0, 0), "TR": (1, 0), "BL": (0, 1), "BR": (1, 1)}
+ARROWS = {"up": "n", "down": "s", "right": "e", "left": "w"}
+
+# Common single-cable 2x2 wirings: (description, corners in wiring order). Each row's
+# panels get their arrows from the direction the data runs along that row (see
+# panels_from_path).
+QUAD_PRESETS = [
+    ("U, cable starts bottom-left  (BL > BR > TR > TL)", "BL BR TR TL"),
+    ("U, cable starts top-left     (TL > TR > BR > BL)", "TL TR BR BL"),
+    ("U, cable starts top-right    (TR > TL > BL > BR)", "TR TL BL BR"),
+    ("U, cable starts bottom-right (BR > BL > TL > TR)", "BR BL TL TR"),
+    ("Z, cable starts top-left     (TL > TR > BL > BR)", "TL TR BL BR"),
+    ("Z, cable starts bottom-left  (BL > BR > TL > TR)", "BL BR TL TR"),
+]
+DEFAULT_QUAD_PANELS = "TR:up TL:up BL:down BR:down"
 
 
-def quad_wiring(q):
-    """Turn the config's quad section into (chain_length, parallel, mapper string)."""
-    arrangement = str(q.get("arrangement", "U")).upper()
-    if arrangement == "CUSTOM":
-        c = q.get("custom", {})
-        chain = int(c.get("chain_length", 4))
-        parallel = int(c.get("parallel", 1))
-        mapper = c.get("pixel_mapper_config", "")
-    elif arrangement in QUAD_ARRANGEMENTS:
-        chain, parallel, mapper = QUAD_ARRANGEMENTS[arrangement]
+def panels_from_path(path):
+    """'BL BR TR TL' -> 'BL:down BR:down TR:up TL:up'.
+
+    Data enters a panel on the side that is on the RIGHT when the panel is the right way
+    up (seen from the front). So a row the data crosses left-to-right has its panels upside
+    down as far as the library is concerned, whatever the printing on the back says.
+    Panels 1+2 share a row, as do 3+4.
+    """
+    corners = path.upper().split()
+    out = []
+    for a, b in ((0, 1), (2, 3)):
+        ca, cb = CORNERS[corners[a]], CORNERS[corners[b]]
+        arrow = "down" if cb[0] > ca[0] else "up"
+        out += [f"{corners[a]}:{arrow}", f"{corners[b]}:{arrow}"]
+    return " ".join(out)
+
+
+def parse_panels(text, count):
+    """'BL:down BR:down TR:up TL:up' (or with spaces/commas instead of ':') ->
+    [("BL", "down"), ...]. Raises ValueError with a readable message."""
+    words = text.replace(",", " ").replace(":", " ").split()
+    if len(words) != 2 * count:
+        raise ValueError(f"expected {count} panel(s) as <corner>:<arrow>, got {text!r}")
+    panels = []
+    for i in range(0, len(words), 2):
+        corner, arrow = words[i].upper(), words[i + 1].lower()
+        if corner not in CORNERS:
+            raise ValueError(f"unknown corner {words[i]!r} (use TL, TR, BL or BR)")
+        if arrow not in ARROWS:
+            raise ValueError(f"unknown arrow {words[i + 1]!r} (use up, down, left or right)")
+        panels.append((corner, arrow))
+    if len({c for c, _ in panels}) != len(panels):
+        raise ValueError("each corner can only be used once")
+    return panels
+
+
+def remap_config(panels, pw, ph):
+    """[(corner, arrow), ...] in wiring order -> library 'Remap:...' string."""
+    sideways = any(a in ("left", "right") for _, a in panels)
+    if sideways and pw != ph and len(panels) > 1:
+        die("Sideways panels (arrow left/right) need square panels in a 2x2.")
+    if len(panels) == 1:
+        w, h = (ph, pw) if sideways else (pw, ph)
+        return f"Remap:{w},{h}|0,0{ARROWS[panels[0][1]]}"
+    tiles = [f"{CORNERS[c][0] * pw},{CORNERS[c][1] * ph}{ARROWS[a]}" for c, a in panels]
+    return f"Remap:{2 * pw},{2 * ph}|" + "|".join(tiles)
+
+
+def panel_wiring(layout, panels=None):
+    """(chain_length, parallel, mapper string) for a layout, from config (or `panels`)."""
+    m = CONFIG.get("matrix", {})
+    pw, ph = int(m.get("panel_cols", 64)), int(m.get("panel_rows", 64))
+    if layout == "quad":
+        q = CONFIG.get("quad", {})
+        custom = q.get("custom", {}) or {}
+        if panels is None and custom.get("pixel_mapper_config"):
+            # Advanced: any library mapper string, with your own chain/parallel.
+            return (int(custom.get("chain_length", 4)), int(custom.get("parallel", 1)),
+                    custom["pixel_mapper_config"])
+        text, count = panels or q.get("panels") or DEFAULT_QUAD_PANELS, 4
     else:
-        die(f'quad.arrangement must be "U" or "custom", not "{q.get("arrangement")}"')
-    return chain, parallel, mapper
+        text, count = panels or (CONFIG.get("single", {}) or {}).get("panel", "up"), 1
+        if ":" not in text and len(text.split()) == 1:
+            text = f"TL:{text}"          # single panel: just the arrow
+    try:
+        parsed = parse_panels(text, count)
+    except ValueError as e:
+        die(f"Panel wiring in config.json: {e}")
+    mapper = remap_config(parsed, pw, ph)
+    # An upright single panel needs no mapper at all.
+    if mapper == f"Remap:{pw},{ph}|0,0n":
+        mapper = ""
+    return (4 if layout == "quad" else 1), 1, mapper
 
 
 def orientation_mappers(o):
     """config["orientation"] -> library mapper strings, e.g. ["Mirror:V", "Rotate:90"].
 
-    Applies to both layouts, so a single panel or the whole 2x2 can be flipped or turned
-    to match how it's mounted (check with the test pattern).
+    Applied after the panel wiring, to turn the whole finished picture (e.g. a display
+    hung sideways). Wiring itself is handled by single.panel / quad.panels.
     """
     out = []
     mirror = str(o.get("mirror", "") or "").upper()
@@ -141,8 +215,14 @@ def orientation_mappers(o):
     return out
 
 
-def build_matrix(layout=None, brightness=None):
-    """Return (matrix, (width, height)) for 'single' or 'quad' (default: config "layout")."""
+def build_matrix(layout=None, brightness=None, orientation=None, raw=False, panels=None):
+    """Return (matrix, (width, height)) for 'single' or 'quad' (default: config "layout").
+
+    orientation: overrides config "orientation" (panel_check.py tries candidates with it).
+    raw: no pixel mappers at all, just the chain as the library sees it, with the panel the
+         Pi plugs into at the RIGHT end (used to find out how the panels are wired).
+    panels: overrides the panel wiring from config (panel_setup.py tries answers with it).
+    """
     try:
         from rgbmatrix import RGBMatrix, RGBMatrixOptions
     except ImportError:
@@ -165,14 +245,13 @@ def build_matrix(layout=None, brightness=None):
     # gifs/ and media/ on demand, so by default it keeps root (see README).
     options.drop_privileges = bool(m.get("drop_privileges", False))
 
-    if layout == "quad":
-        chain, parallel, mapper = quad_wiring(CONFIG.get("quad", {}))
-    else:
-        chain, parallel, mapper = 1, 1, ""
+    chain, parallel, mapper = panel_wiring(layout, panels)
     options.chain_length = chain
     options.parallel = parallel
-    options.pixel_mapper_config = ";".join(
-        part for part in [mapper, *orientation_mappers(CONFIG.get("orientation", {}))] if part)
+    if orientation is None:
+        orientation = CONFIG.get("orientation", {})
+    options.pixel_mapper_config = "" if raw else ";".join(
+        part for part in [mapper, *orientation_mappers(orientation)] if part)
 
     matrix = RGBMatrix(options=options)
     # The library reports the canvas size after pixel mappers are applied.

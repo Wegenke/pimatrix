@@ -46,14 +46,17 @@ Typical content at the default brightness (40) draws far less. Brightness is als
 - **Adafruit Bonnet/HAT:** plug it onto the Pi and connect its HUB75 port to the panel input with the ribbon cable. **For 64x64 panels, solder the bonnet's "E" address jumper** (usually to pin 8; check your panel's labels). Use `adafruit-hat` as the wiring type when installing.
 - **Passive adapter or direct wiring:** use `regular`. The full pin map, including the **E** line for 64-row panels, is in the LED library's [wiring guide](https://github.com/hzeller/rpi-rgb-led-matrix/blob/master/wiring.md).
 
-**Four panels (2x2, "U" layout):** chain them with the ribbon cables, *output → input*, in this order. The two bottom panels are mounted **upside down**, so the chain folds back in a U:
+**Four panels (2x2):** chain them with the ribbon cables, *output → input*, so one cable from the Pi runs through all four. Any order works; the installer's **panel setup** (step 6) asks how you wired them and checks the result on the panels. The common wirings, as seen from the **front** (the LED side), following the cable from the Pi:
 
 ```
-   Pi ──► [1] ──► [2]        top row:    upright, input on the left
-                   │
-          [4] ◄── [3]        bottom row: upside down (rotated 180°)
+  U, starts bottom-left              Z, starts top-left
+  [4] ◄── [3]                        Pi ──► [1] ──► [2]
+           ▲                                       ╱
+  Pi ──► [1] ──► [2]                        [3] ──► [4]
 ```
-This is the order the library's U layout expects. If your chain starts on the bottom row instead, that's fine too: the test pattern in step 6 shows what to fix (usually `"mirror": "V"`), and you fix it in `config.json` instead of rewiring.
+- **U** layouts (start in any corner and fold back along the other row) need only short cables. One row ends up turned around, so two panels' bottom edges meet in the middle. On some panels that edge shows as a faint colored line.
+- **Z** layouts keep every panel the same way up, so there's no seam, but the cable from panel 2 to panel 3 has to cross the back diagonally.
+- Don't worry about which panels count as "upside down". The printing on the back often doesn't match a panel's real top edge, so the setup finds out by lighting each panel with an arrow to its top.
 
 ## 4. Prepare the Pi
 1. Install **[Raspberry Pi Imager](https://www.raspberrypi.com/software/)** on your computer.
@@ -82,10 +85,11 @@ sudo reboot
 1. Installs the system packages (Python, Node.js, build tools)
 2. Builds the LED library. **This takes about 5–10 minutes on a Pi 3B+.**
 3. Installs the dashboard/API packages
-4. Creates `config.json` from your answers: single or quad, wiring type, brightness and port
+4. Creates `config.json` from your answers: adapter type, brightness and port
 5. Turns off the Pi's onboard audio, which conflicts with the LED timing (HDMI/USB audio still work)
-6. Offers to rename the Pi to `matrixpi`, if you didn't already
-7. Sets everything to start automatically at boot
+6. Runs the **panel setup**: one panel or four, how they're wired, and a check on the panels themselves (see step 6 below)
+7. Offers to rename the Pi to `matrixpi`, if you didn't already
+8. Sets everything to start automatically at boot
 
 It's safe to run again; it skips what's already done and never overwrites your `config.json`.
 
@@ -93,27 +97,33 @@ After the reboot, the panel shows a **boot screen**: green terminal text types o
 
 **Tip:** in your router's settings, give the Pi a **DHCP reservation** (a fixed IP). Then the address and QR code never change.
 
-## 6. Check the panel orientation
-Run the test pattern once to confirm the wiring:
+## 6. Panel setup
+The installer runs this for you. Run it again whenever you rewire, add panels or remount the display:
 ```bash
-sudo systemctl stop matrix-api                                   # free the panel
-sudo ~/pimatrix/.venv/bin/python3 ~/pimatrix/scripts/test_pattern.py        # one panel
-sudo ~/pimatrix/.venv/bin/python3 ~/pimatrix/scripts/test_pattern_quad.py   # 2x2
-# Ctrl+C to exit, then:
+cd ~/pimatrix
+sudo .venv/bin/python3 scripts/panel_setup.py
+```
+It asks **single or quad** and, for four panels, which of the common wirings you used (or "not sure"). Then it lights the panels and asks whether the picture is right:
+- **One panel:** a white stripe along the **top**, "TOP" / "LEFT" readable in the top-left corner, and color bars along the bottom.
+- **2x2:** four colored squares labeled **TL** (yellow), **TR** (green), **BL** (blue) and **BR** (red), each in its own corner, readable, with a white stripe along its top.
+
+If it isn't right, the setup switches to a **wiring view**. Each panel shows a big number in wiring order (**1** is the panel the Pi plugs into) and an **arrow pointing to that panel's top edge**. You type what you see, for example `BL down, BR down, TR up, TL up`, and it checks again. The answer is saved in `config.json` as `quad.panels` (or `single.panel`).
+
+The setup pauses the dashboard service while it uses the panels and restarts it afterwards. You can also show either pattern by hand:
+```bash
+sudo systemctl stop matrix-api
+sudo .venv/bin/python3 scripts/panel_check.py            # the finished picture
+sudo .venv/bin/python3 scripts/panel_check.py --chain    # the wiring view
 sudo systemctl start matrix-api
 ```
-- **One panel:** color bars along the bottom, a white stripe along the **top**, and "TOP" / "LEFT" readable in the top-left corner.
-- **2x2:** four colored squares labeled **TL** (yellow), **TR** (green), **BL** (blue) and **BR** (red), each with a white stripe along its top edge and readable labels.
 
-If something's off, edit `~/pimatrix/config.json` and run the test again:
+Other things the patterns can show:
 
-| You see | Fix in `config.json` |
+| You see | Fix |
 |---|---|
-| Upside down, or the top/bottom rows swapped | `"orientation": { "mirror": "V" }` |
-| Mirrored left-to-right (labels read backwards) | `"orientation": { "mirror": "H" }` |
-| The whole picture turned sideways or upside down | `"orientation": { "rotate": 90 }` (or `180`, `270`) |
-| Flickering, ghosting or garbled pixels | Raise `"matrix": { "gpio_slowdown": 3 }` (try 2–4) |
-| Wrong colors, or only half the panel works | Check the wiring type (`hardware_mapping`); for 64x64, check the **E** line or jumper |
+| Flickering, ghosting or garbled pixels | Raise `"matrix": { "gpio_slowdown": 3 }` in `config.json` (try 2–4) |
+| Wrong colors, or only half of a panel works | Check the adapter type (`matrix.hardware_mapping`); for 64x64 panels, check the **E** line or jumper |
+| A panel stays dark | Check its power and that its ribbon goes into its **input** |
 
 ## 7. Using the dashboard
 Open `http://matrixpi.local:8000/` (or the IP address) on any phone or computer on the same network.
@@ -160,10 +170,11 @@ sudo systemctl restart matrix-api
 | `matrix.pwm_bits` | Color depth, 1–11 (default 11). Lower it for a higher refresh rate. |
 | `matrix.drop_privileges` | Leave `false`; the display process must keep reading `gifs/` and `media/` |
 | `matrix.panel_rows` / `panel_cols` | Size of one panel (default 64x64) |
-| `quad.arrangement` | `U` (one ribbon cable, bottom row upside down) or `custom` |
-| `orientation.mirror` | `""`, `"H"` or `"V"`: flip the display if the test pattern shows it mirrored or upside down (single or quad) |
-| `orientation.rotate` | `0`, `90`, `180` or `270` if the display is mounted turned (single or quad) |
-| `quad.custom` | Only with `arrangement: "custom"`: `chain_length`, `parallel`, `pixel_mapper_config` (any [library mapper](https://github.com/hzeller/rpi-rgb-led-matrix/blob/master/lib/README.md)) |
+| `single.panel` | Which way the panel's top edge points: `up` (default), `down`, `left` or `right`. Set by the panel setup. |
+| `quad.panels` | The four panels in wiring order as `corner:arrow`, for example `"BL:down BR:down TR:up TL:up"`. Panel 1 is the one the Pi plugs into; the arrow is what the wiring view shows. Set by the panel setup. |
+| `quad.custom` | Advanced: if `pixel_mapper_config` is set, it's used instead of `quad.panels`, with your own `chain_length` and `parallel` (any [library mapper](https://github.com/hzeller/rpi-rgb-led-matrix/blob/master/lib/README.md)) |
+| `orientation.rotate` | `0`, `90`, `180` or `270`: turn the whole picture, for example to hang the display sideways. Leave it at `0` if you just want the panel setup's result. |
+| `orientation.mirror` | Leave `""`. `"H"`/`"V"` show a mirror image, which is only useful if you view the display through a mirror; it never fixes wiring. |
 | `limits.max_download_mb` | Largest image/GIF it will download (default 15) |
 | `limits.download_seconds` | Give up on a download after this long (default 30) |
 | `limits.max_frames` | Longer GIFs play only their first N frames (default 600) |
@@ -190,7 +201,7 @@ curl -X POST http://matrixpi.local:8000/brightness/30
 curl -X POST http://matrixpi.local:8000/stop
 ```
 
-**Standalone scripts** in `scripts/` (single-panel and `_quad` versions) can drive the panel without the dashboard. Stop the service first, since only one program can use the panel at a time:
+**Standalone scripts** in `scripts/` (single-panel and `_quad` versions, plus `panel_setup.py` and `panel_check.py` from step 6) can drive the panel without the dashboard. Stop the service first, since only one program can use the panel at a time:
 ```bash
 sudo systemctl stop matrix-api
 cd ~/pimatrix
@@ -219,9 +230,12 @@ New settings added in an update are listed in `config.example.json`. Copy any yo
 | Panel stays dark | Check that the panel power is on and reads 5V and that the ribbon goes into the panel's **input**, then look at the logs: `sudo journalctl -u matrix-api -n 50` |
 | Logs mention `snd_bcm2835` or sound | Onboard audio is still loaded: re-run `sudo ./install.sh` and reboot |
 | Flicker, ghosting, random pixels | Raise `gpio_slowdown` (2–4); use shorter or better ribbon cables; use Raspberry Pi OS **Lite** |
-| Image upside down, mirrored, panels in the wrong order | Run the test pattern (step 6) and set `orientation.mirror` / `orientation.rotate` |
+| Image upside down, mirrored, panels in the wrong order | Run the panel setup again (step 6): `sudo .venv/bin/python3 scripts/panel_setup.py` |
+| Panel setup says it couldn't unload onboard audio | Reboot (the installer has already turned audio off for future boots), then run the panel setup again |
 | Only the top half of a 64x64 panel works, or the halves repeat | The **E** address line isn't connected; on an Adafruit bonnet, solder the E jumper |
 | Can't open `matrixpi.local` | Use the IP shown on the boot screen. Some Android phones and older Windows PCs don't resolve `.local` names. |
+| `matrixpi.local` works from Windows but not from WSL | WSL can't see `.local` names. Use the IP instead (`ping matrixpi.local` in PowerShell shows it), or turn on mirrored networking: add `[wsl2]` and `networkingMode=mirrored` on separate lines to `C:\Users\<you>\.wslconfig`, then run `wsl --shutdown` |
+| SSH warns "REMOTE HOST IDENTIFICATION HAS CHANGED" | Expected after re-imaging the card: the Pi has new SSH keys. Clear the old entry with `ssh-keygen -R matrixpi.local` (or the IP), then connect again |
 | Don't know the Pi's address | Reboot it and read the boot screen, check your router's device list, or run `hostname -I` on the Pi |
 | Dashboard says "That link is a web page" | Right-click the image itself and choose **Copy image address** |
 | "Something else is already using port 8000" | Another program is using that port; stop it or change `api.port` |
@@ -233,7 +247,8 @@ New settings added in an update are listed in `config.example.json`. Copy any yo
 install.sh / uninstall.sh   set up / remove the service and system tweaks
 config.example.json         default settings (install.sh copies it to config.json)
 scripts/                    Python: matrix_core.py (shared), matrix_daemon.py (owns the panel),
-                            boot_screen.py, pixel_font.py, test patterns, standalone scripts
+                            boot_screen.py, pixel_font.py, panel_setup.py / panel_check.py
+                            (panel setup and test patterns), standalone scripts
 matrix-api/                 Node/Express API + web dashboard (public/)
 systemd/                    service template used by install.sh
 endpoints.md                full API reference
@@ -242,7 +257,7 @@ tools/                      sample GIF generator, on-Pi API smoke test
 ```
 
 ## Roadmap
-- **Single-cable Z layout:** all four panels upright on one ribbon cable, with the panel mapping done in this project's own Python and a configurable panel order. This removes the visible seam where the U layout puts two panels' bottom edges together.
+- **Bigger displays:** more than four panels, or several chains, in the panel setup. The library's `Remap` mapper that the setup uses already supports any arrangement.
 - **Python-only:** replace the Node/Express API with a Python server that shares code and config with the display, so only one runtime is needed.
 - **General poller + dashboard presets** (the poller exists but is hidden in the dashboard for now): poll any URL that returns JSON and show one field as text, an image or a GIF, with text templates (`"BTC ${value}"`) and green/red coloring by direction of change. Planned presets, each set up from the dashboard:
   - **Crypto ticker:** CoinGecko simple price (for example, BTC in USD)

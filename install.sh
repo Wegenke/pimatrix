@@ -10,11 +10,12 @@
 #   1. Installs system packages (Python, Node.js, build tools, fonts).
 #   2. Builds the LED matrix library (hzeller/rpi-rgb-led-matrix) into ./.venv
 #   3. Installs the API's Node packages.
-#   4. Creates config.json from your answers (layout, wiring, brightness, port).
+#   4. Creates config.json from your answers (adapter type, brightness, port).
 #   5. Turns off onboard audio (it conflicts with the LED timing) and optionally
 #      reserves a CPU core for the display.
-#   6. Optionally renames the Pi to "matrixpi" (http://matrixpi.local:8000).
-#   7. Installs and enables the matrix-api service so everything starts at boot.
+#   6. Panel setup: one panel or four, how they're wired, checked on the panels.
+#   7. Optionally renames the Pi to "matrixpi" (http://matrixpi.local:8000).
+#   8. Installs and enables the matrix-api service so everything starts at boot.
 
 set -euo pipefail
 
@@ -130,27 +131,19 @@ ok "Node packages installed"
 # ------------------------------------------------------------------ config ---
 step 4 "Settings (config.json)"
 CONFIG="$PROJECT_DIR/config.json"
+NEW_CONFIG=0
 if [ -f "$CONFIG" ]; then
   ok "Keeping your existing config.json (edit it any time, then: sudo systemctl restart matrix-api)"
 else
   info "Answer a few questions (press Enter for the default)."
-  LAYOUT="$(ask "Panels: 'single' (one 64x64) or 'quad' (four in a 2x2)" "single")"
-  [[ "$LAYOUT" == "quad" ]] || LAYOUT="single"
-  MIRROR=""
-  if [ "$LAYOUT" = "quad" ]; then
-    info "Quad uses one ribbon cable in a U shape (bottom row mounted upside down)."
-    MIRROR="$(ask "Mirror fix: none, 'V' or 'H' (unsure? leave it; the test pattern will tell you)" "none")"
-  fi
   MAPPING="$(ask "Wiring: 'regular' (direct/passive adapter), 'adafruit-hat', 'adafruit-hat-pwm'" "regular")"
   BRIGHT="$(ask "Starting brightness (1-90)" "40")"
   PORT="$(ask "Dashboard port" "8000")"
   as_owner cp "$PROJECT_DIR/config.example.json" "$CONFIG"
-  as_owner python3 - "$CONFIG" "$LAYOUT" "$MIRROR" "$MAPPING" "$BRIGHT" "$PORT" "$DEFAULT_SLOWDOWN" <<'PY'
+  as_owner python3 - "$CONFIG" "$MAPPING" "$BRIGHT" "$PORT" "$DEFAULT_SLOWDOWN" <<'PY'
 import json, sys
-path, layout, mirror, mapping, bright, port, slowdown = sys.argv[1:]
+path, mapping, bright, port, slowdown = sys.argv[1:]
 c = json.load(open(path))
-c["layout"] = layout
-c["orientation"]["mirror"] = mirror.upper() if mirror.upper() in ("H", "V") else ""
 c["matrix"]["hardware_mapping"] = mapping if mapping in ("regular", "adafruit-hat", "adafruit-hat-pwm") else "regular"
 c["matrix"]["brightness"] = max(1, min(90, int(bright))) if bright.isdigit() else 40
 c["matrix"]["gpio_slowdown"] = int(slowdown)
@@ -159,6 +152,7 @@ json.dump(c, open(path, "w"), indent=2)
 open(path, "a").write("\n")
 PY
   ok "Wrote config.json"
+  NEW_CONFIG=1
 fi
 PORT="$(python3 -c "import json;print(json.load(open('$CONFIG')).get('api',{}).get('port',8000))")"
 
@@ -194,8 +188,22 @@ if [ -f "$CMDLINE_TXT" ] && ! grep -q 'isolcpus=3' "$CMDLINE_TXT"; then
   fi
 fi
 
+# ----------------------------------------------------------------- panels ---
+step 6 "Panel setup"
+# After the audio step on purpose: the LED library won't start while onboard audio is
+# loaded, and panel_setup.py unloads it for the check instead of waiting for a reboot.
+PANEL_SETUP=(".venv/bin/python3" "scripts/panel_setup.py")
+if [ "$ASSUME_YES" -eq 1 ] || [ ! -t 0 ]; then
+  info "Skipped (no questions with --yes). Set up the panels later from $PROJECT_DIR with:"
+  info "  sudo ${PANEL_SETUP[*]}"
+elif [ "$NEW_CONFIG" -eq 1 ] || yesno "Run the panel setup again?" "N"; then
+  (cd "$PROJECT_DIR" && "${PANEL_SETUP[@]}") || warn "Panel setup didn't finish. Run it again later: sudo ${PANEL_SETUP[*]}"
+else
+  ok "Keeping the panel setup in config.json"
+fi
+
 # --------------------------------------------------------------- hostname ---
-step 6 "Hostname"
+step 7 "Hostname"
 CURRENT_HOST="$(hostname)"
 NEW_HOST="$CURRENT_HOST"
 if [ "$CURRENT_HOST" = "matrixpi" ]; then
@@ -223,7 +231,7 @@ else
 fi
 
 # ---------------------------------------------------------------- service ---
-step 7 "Start at boot (matrix-api service)"
+step 8 "Start at boot (matrix-api service)"
 if command -v ss >/dev/null && grep -q ":$PORT " <<<"$(ss -ltn 2>/dev/null)" \
    && ! systemctl is-active --quiet matrix-api; then
   warn "Something else is already using port $PORT. Stop it, or pick another port in config.json."
@@ -249,8 +257,7 @@ IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 printf '\n'
 bold "All set!"
 info "Dashboard:   http://${IP:-<pi-ip>}:$PORT/   or   http://$NEW_HOST.local:$PORT/"
-info "Test panels: sudo $PROJECT_DIR/.venv/bin/python3 $PROJECT_DIR/scripts/test_pattern.py"
-info "             (quad: test_pattern_quad.py; stop the service first: sudo systemctl stop matrix-api)"
+info "Panels:      cd $PROJECT_DIR && sudo .venv/bin/python3 scripts/panel_setup.py   (redo the setup)"
 info "Logs:        sudo journalctl -u matrix-api -f"
 info "Tip: reserve this Pi's IP in your router (\"DHCP reservation\") so the address never changes."
 if [ "$NEEDS_REBOOT" -eq 1 ]; then
