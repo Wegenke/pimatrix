@@ -14,7 +14,7 @@ ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 info() { printf '  %s\n' "$*"; }
 yesno() {
   local ans=""
-  [ -t 0 ] && read -r -p "  $1 (y/n) [$2]: " ans
+  [ -t 0 ] && read -r -p "  $1 (y/n) [Enter = $2]: " ans
   [[ "${ans:-$2}" =~ ^[Yy] ]]
 }
 

@@ -41,7 +41,7 @@ step()  { printf '\n'; bold "[$1] $2"; }
 ask() {
   local q="$1" def="$2" ans=""
   if [ "$ASSUME_YES" -eq 1 ] || [ ! -t 0 ]; then echo "$def"; return; fi
-  read -r -p "  $q [$def]: " ans
+  read -r -p "  $q [Enter = $def]: " ans
   echo "${ans:-$def}"
 }
 # yesno "Question" "Y|N" -> exit status 0 for yes

@@ -36,7 +36,8 @@ def say(text=""):
 
 def ask(question, default=""):
     try:
-        ans = input(f"  {question} [{default}]: ").strip()
+        hint = f" [Enter = {default}]" if default else ""
+        ans = input(f"  {question}{hint}: ").strip()
     except EOFError:
         ans = ""
     return ans or default
@@ -181,7 +182,7 @@ def choose_quad_preset(current):
         if mc.panels_from_path(path) == current:
             default = i
     while True:
-        ans = ask("Choose", str(default))
+        ans = ask(f"Type a number 1-{other}", str(default))
         if ans.isdigit() and 1 <= int(ans) <= other:
             n = int(ans)
             return None if n == other else mc.panels_from_path(mc.QUAD_PRESETS[n - 1][1])
