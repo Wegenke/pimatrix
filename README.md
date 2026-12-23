@@ -50,8 +50,8 @@ Typical content at the default brightness (40) draws far less. Brightness is als
 
 ```
   U, starts bottom-left              Z, starts top-left
-  [4] ◄── [3]                        Pi ──► [1] ──► [2]
-           ▲                                       ╱
+         [4] ◄── [3]                 Pi ──► [1] ──► [2]
+                  ▲                              ╱
   Pi ──► [1] ──► [2]                        [3] ──► [4]
 ```
 - **U** layouts (start in any corner and fold back along the other row) need only short cables. One row ends up turned around, so two panels' bottom edges meet in the middle. On some panels that edge shows as a faint colored line.
